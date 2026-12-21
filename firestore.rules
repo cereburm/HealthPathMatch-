@@ -1,0 +1,460 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'dahammeshurgul@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidDateStr(s) {
+      return s is string && s.size() == 10 && s.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidRequestNumber(s) {
+      return s is string && s.size() == 17 && s.matches('^HPM-[0-9]{6}-[A-Z0-9]{6}$');
+    }
+
+    function isValidCategoryForModule(mod, cat) {
+      return (
+        (mod == 'HEALTH' && cat in [
+          'Doktor ihtiyacı',
+          'Hemşire ihtiyacı',
+          'Sağlık personeli ihtiyacı',
+          'Yeni pozisyon talebi',
+          'Personel değişikliği',
+          'Yetkinlik ihtiyacı'
+        ]) ||
+        (mod == 'PATHMATCH' && cat in [
+          'İç aday talebi',
+          'Departmanlar arası personel talebi',
+          'Terfi adayı talebi',
+          'Kariyer gelişim talebi',
+          'Eğitim ihtiyacı',
+          'Yetkinlik geliştirme talebi'
+        ])
+      );
+    }
+
+    function isValidAttachmentNames(names) {
+      return names is list && names.size() <= 3 && (
+        names.size() == 0 || (names[0] is string && names[0].size() <= 180)
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'unitName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'unitName', 'title', 'role', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120
+        && data.unitName is string && data.unitName.size() >= 2 && data.unitName.size() <= 120
+        && (!('title' in data) || (data.title is string && data.title.size() <= 120))
+        && data.role in ['unit_user', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'grantedByUid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'grantedByUid', 'createdAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.grantedByUid == request.auth.uid
+        && isValidId(data.grantedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUnitRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id', 'requestNumber', 'unitName', 'requesterName', 'requesterUid',
+          'requestDate', 'module', 'category', 'title', 'neededResource',
+          'headcount', 'justification', 'priority', 'desiredDate', 'status',
+          'adminNote', 'attachmentCount', 'attachmentNames',
+          'lastUpdatedByUid', 'lastUpdatedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'requestNumber', 'unitName', 'requesterName', 'requesterUid',
+          'requestDate', 'module', 'category', 'title', 'neededResource',
+          'headcount', 'justification', 'priority', 'desiredDate', 'status',
+          'adminNote', 'archived', 'archivedAt', 'archivedByUid', 'archivedByName',
+          'attachmentCount', 'attachmentNames',
+          'lastUpdatedByUid', 'lastUpdatedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.id == requestId
+        && isValidId(data.id)
+        && isValidRequestNumber(data.requestNumber)
+        && data.unitName is string && data.unitName.size() >= 2 && data.unitName.size() <= 120
+        && data.requesterName is string && data.requesterName.size() >= 2 && data.requesterName.size() <= 120
+        && isValidId(data.requesterUid)
+        && isValidDateStr(data.requestDate)
+        && data.module in ['HEALTH', 'PATHMATCH']
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 80
+        && isValidCategoryForModule(data.module, data.category)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.neededResource is string && data.neededResource.size() >= 2 && data.neededResource.size() <= 160
+        && data.headcount is int && data.headcount >= 0 && data.headcount <= 500
+        && data.justification is string && data.justification.size() >= 10 && data.justification.size() <= 3000
+        && data.priority in ['low', 'medium', 'high', 'critical']
+        && isValidDateStr(data.desiredDate)
+        && data.status in ['new', 'in_review', 'in_progress', 'awaiting_info', 'completed']
+        && data.adminNote is string && data.adminNote.size() <= 1000
+        && (!('archived' in data) || data.archived is bool)
+        && (!('archivedAt' in data) || data.archivedAt == null || data.archivedAt is timestamp)
+        && (!('archivedByUid' in data) || data.archivedByUid == '' || isValidId(data.archivedByUid))
+        && (!('archivedByName' in data) || (data.archivedByName is string && data.archivedByName.size() <= 120))
+        && data.attachmentCount is int && data.attachmentCount >= 0 && data.attachmentCount <= 3
+        && isValidAttachmentNames(data.attachmentNames)
+        && data.attachmentNames.size() == data.attachmentCount
+        && data.lastUpdatedByUid == request.auth.uid
+        && isValidId(data.lastUpdatedByUid)
+        && data.lastUpdatedByName is string && data.lastUpdatedByName.size() >= 2 && data.lastUpdatedByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHistoryEvent(data, requestId, eventId) {
+      return data.keys().hasAll([
+          'id', 'requestId', 'actorUid', 'actorName', 'actorRole',
+          'action', 'fromStatus', 'toStatus', 'note', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'requestId', 'actorUid', 'actorName', 'actorRole',
+          'action', 'fromStatus', 'toStatus', 'note', 'createdAt'
+        ])
+        && data.id == eventId
+        && isValidId(data.id)
+        && data.requestId == requestId
+        && isValidId(data.requestId)
+        && data.actorUid == request.auth.uid
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 120
+        && data.actorRole in ['unit_user', 'admin']
+        && data.action in [
+          'created', 'moved_to_new', 'moved_to_review', 'moved_to_progress',
+          'info_requested', 'info_provided', 'completed', 'note_added',
+          'archived', 'unarchived', 'attachment_added'
+        ]
+        && data.fromStatus in [
+          'none', 'new', 'in_review', 'in_progress', 'awaiting_info', 'completed',
+          'pending', 'info_requested', 'approved', 'rejected'
+        ]
+        && data.toStatus in ['new', 'in_review', 'in_progress', 'awaiting_info', 'completed']
+        && data.note is string && data.note.size() <= 1500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAttachment(data, requestId, attachmentId) {
+      return data.keys().hasAll([
+          'id', 'requestId', 'fileName', 'mimeType', 'sizeBytes',
+          'contentBase64', 'uploadedByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'requestId', 'fileName', 'mimeType', 'sizeBytes',
+          'contentBase64', 'uploadedByUid', 'createdAt'
+        ])
+        && data.id == attachmentId
+        && isValidId(data.id)
+        && data.requestId == requestId
+        && isValidId(data.requestId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180
+        && data.mimeType in [
+          'application/pdf',
+          'image/png',
+          'image/jpeg',
+          'text/plain',
+          'text/csv',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        ]
+        && data.sizeBytes is int && data.sizeBytes > 0 && data.sizeBytes <= 512000
+        && data.contentBase64 is string && data.contentBase64.size() >= 1 && data.contentBase64.size() <= 700000
+        && data.uploadedByUid == request.auth.uid
+        && isValidId(data.uploadedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isParentRequestOwner(requestId) {
+      return exists(/databases/$(database)/documents/requests/$(requestId))
+        && get(/databases/$(database)/documents/requests/$(requestId)).data.requesterUid == request.auth.uid;
+    }
+
+    function isParentRequestOwnerAfter(requestId) {
+      return existsAfter(/databases/$(database)/documents/requests/$(requestId))
+        && getAfter(/databases/$(database)/documents/requests/$(requestId)).data.requesterUid == request.auth.uid;
+    }
+
+    function isParentRequestEditableByOwnerAfter(requestId) {
+      return existsAfter(/databases/$(database)/documents/requests/$(requestId))
+        && getAfter(/databases/$(database)/documents/requests/$(requestId)).data.requesterUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/requests/$(requestId)).data.status in [
+          'new', 'in_review', 'in_progress', 'awaiting_info', 'pending', 'info_requested'
+        ]
+        && (!('archived' in getAfter(/databases/$(database)/documents/requests/$(requestId)).data)
+          || getAfter(/databases/$(database)/documents/requests/$(requestId)).data.archived != true);
+    }
+
+    // -------------------------------------------------------------------------
+    // /userProfiles/{userId}
+    // -------------------------------------------------------------------------
+    match /userProfiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          incoming().role == 'unit_user' ||
+          (isAdmin() && incoming().role == 'admin')
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'unitName', 'title', 'updatedAt'])) ||
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'unitName', 'title', 'updatedAt']))
+        );
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /userPrivate/{userId} (PII Isolation)
+    // -------------------------------------------------------------------------
+    match /userPrivate/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /admins/{userId}
+    // -------------------------------------------------------------------------
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidAdminRecord(incoming(), userId)
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isAdmin()
+        && isValidId(userId);
+    }
+
+    // -------------------------------------------------------------------------
+    // /requests/{requestId}
+    // -------------------------------------------------------------------------
+    match /requests/{requestId} {
+      allow get: if isSignedIn()
+        && isValidId(requestId)
+        && (existing().requesterUid == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (resource.data.requesterUid == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidUnitRequest(incoming(), requestId)
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'new'
+        && incoming().adminNote == ''
+        && (!('archived' in incoming()) || incoming().archived == false)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid));
+
+      allow update: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidUnitRequest(incoming(), requestId)
+        && incoming().id == existing().id
+        && incoming().requestNumber == existing().requestNumber
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().unitName == existing().unitName
+        && incoming().requesterName == existing().requesterName
+        && incoming().requestDate == existing().requestDate
+        && incoming().module == existing().module
+        && incoming().category == existing().category
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Central Admin status tracking transitions, notes, and completed-request archiving
+          (isAdmin()
+            && (
+              (!('archived' in incoming()) || incoming().archived == false)
+              || incoming().status == 'completed'
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'adminNote', 'archived', 'archivedAt', 'archivedByUid', 'archivedByName',
+              'updatedAt', 'lastUpdatedByUid', 'lastUpdatedByName'
+            ])) ||
+          // Tier 2: Unit requester provides requested additional info
+          (existing().requesterUid == request.auth.uid
+            && existing().status in ['awaiting_info', 'info_requested']
+            && (!('archived' in existing()) || existing().archived != true)
+            && incoming().status == 'in_review'
+            && incoming().adminNote == existing().adminNote
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'justification', 'updatedAt', 'lastUpdatedByUid', 'lastUpdatedByName'
+            ])) ||
+          // Tier 2: Unit requester appends attachment metadata while active (legacy status normalization safe)
+          (existing().requesterUid == request.auth.uid
+            && existing().status in ['new', 'awaiting_info', 'in_review', 'pending', 'info_requested']
+            && (!('archived' in existing()) || existing().archived != true)
+            && (
+              incoming().status == existing().status ||
+              (existing().status == 'pending' && incoming().status == 'new') ||
+              (existing().status == 'info_requested' && incoming().status == 'awaiting_info')
+            )
+            && incoming().attachmentCount >= existing().attachmentCount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'attachmentCount', 'attachmentNames', 'updatedAt', 'lastUpdatedByUid', 'lastUpdatedByName'
+            ]))
+        );
+
+      allow delete: if false;
+
+      // -----------------------------------------------------------------------
+      // /requests/{requestId}/history/{eventId} (Immutable Audit Trail)
+      // -----------------------------------------------------------------------
+      match /history/{eventId} {
+        allow get: if isSignedIn()
+          && isValidId(requestId)
+          && isValidId(eventId)
+          && (isParentRequestOwner(requestId) || isAdmin());
+
+        allow list: if isSignedIn()
+          && isValidId(requestId)
+          && (isParentRequestOwner(requestId) || isAdmin());
+
+        allow create: if isVerifiedUser()
+          && isValidId(requestId)
+          && isValidId(eventId)
+          && isValidHistoryEvent(incoming(), requestId, eventId)
+          && incoming().createdAt == request.time
+          && (
+            (isAdmin() && incoming().actorRole == 'admin') ||
+            (incoming().actorRole == 'unit_user'
+              && isParentRequestOwnerAfter(requestId)
+              && (
+                (incoming().action == 'created' && incoming().fromStatus == 'none' && incoming().toStatus == 'new') ||
+                (incoming().action == 'info_provided' && incoming().fromStatus in ['awaiting_info', 'info_requested'] && incoming().toStatus == 'in_review') ||
+                (incoming().action == 'attachment_added' && (
+                  (incoming().fromStatus == incoming().toStatus && incoming().toStatus in ['new', 'awaiting_info', 'in_review']) ||
+                  (incoming().fromStatus == 'pending' && incoming().toStatus == 'new') ||
+                  (incoming().fromStatus == 'info_requested' && incoming().toStatus == 'awaiting_info')
+                ))
+              ))
+          );
+
+        allow update, delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // /requests/{requestId}/attachments/{attachmentId} (Write-once Files)
+      // -----------------------------------------------------------------------
+      match /attachments/{attachmentId} {
+        allow get: if isSignedIn()
+          && isValidId(requestId)
+          && isValidId(attachmentId)
+          && (isParentRequestOwner(requestId) || isAdmin());
+
+        allow list: if isSignedIn()
+          && isValidId(requestId)
+          && (isParentRequestOwner(requestId) || isAdmin());
+
+        allow create: if isVerifiedUser()
+          && isValidId(requestId)
+          && isValidId(attachmentId)
+          && isValidAttachment(incoming(), requestId, attachmentId)
+          && incoming().createdAt == request.time
+          && (isParentRequestEditableByOwnerAfter(requestId) || isAdmin());
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

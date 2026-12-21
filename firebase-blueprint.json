@@ -1,0 +1,410 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Operational non-PII user profile used for unit attribution and role checks.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "unitName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["unit_user", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "unitName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII document for authenticated user email.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted registry document granting central management admin privileges.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "grantedByUid", "createdAt"]
+    },
+    "UnitRequest": {
+      "title": "UnitRequest",
+      "description": "Formal staffing, competency, or mobility request submitted by a unit to central management.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requestNumber": {
+          "type": "string",
+          "pattern": "^HPM-[0-9]{6}-[A-Z0-9]{6}$",
+          "maxLength": 20
+        },
+        "unitName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "requesterName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "requesterUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requestDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "module": {
+          "type": "string",
+          "enum": ["HEALTH", "PATHMATCH"]
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "neededResource": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "headcount": {
+          "type": "number"
+        },
+        "justification": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 3000
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "critical"]
+        },
+        "desiredDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "in_review", "in_progress", "awaiting_info", "completed"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether a completed request has been archived for historical browsing."
+        },
+        "archivedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "archivedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "archivedByName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "attachmentCount": {
+          "type": "number"
+        },
+        "attachmentNames": {
+          "type": "array",
+          "description": "Bounded list of up to 3 attachment filenames for list display."
+        },
+        "lastUpdatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastUpdatedByName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "requestNumber",
+        "unitName",
+        "requesterName",
+        "requesterUid",
+        "requestDate",
+        "module",
+        "category",
+        "title",
+        "neededResource",
+        "headcount",
+        "justification",
+        "priority",
+        "desiredDate",
+        "status",
+        "adminNote",
+        "attachmentCount",
+        "attachmentNames",
+        "lastUpdatedByUid",
+        "lastUpdatedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RequestHistoryEvent": {
+      "title": "RequestHistoryEvent",
+      "description": "Immutable audit log entry for every creation, status change, info request, and response.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requestId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["unit_user", "admin"]
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "created",
+            "moved_to_new",
+            "moved_to_review",
+            "moved_to_progress",
+            "info_requested",
+            "info_provided",
+            "completed",
+            "note_added",
+            "archived",
+            "unarchived",
+            "attachment_added"
+          ]
+        },
+        "fromStatus": {
+          "type": "string",
+          "enum": [
+            "none",
+            "new",
+            "in_review",
+            "in_progress",
+            "awaiting_info",
+            "completed",
+            "pending",
+            "info_requested",
+            "approved",
+            "rejected"
+          ]
+        },
+        "toStatus": {
+          "type": "string",
+          "enum": ["new", "in_review", "in_progress", "awaiting_info", "completed"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "requestId",
+        "actorUid",
+        "actorName",
+        "actorRole",
+        "action",
+        "fromStatus",
+        "toStatus",
+        "note",
+        "createdAt"
+      ]
+    },
+    "RequestAttachment": {
+      "title": "RequestAttachment",
+      "description": "Write-once attachment stored in dedicated subcollection to keep parent request documents compact.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requestId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": [
+            "application/pdf",
+            "image/png",
+            "image/jpeg",
+            "text/plain",
+            "text/csv",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          ]
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "contentBase64": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 700000
+        },
+        "uploadedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "requestId",
+        "fileName",
+        "mimeType",
+        "sizeBytes",
+        "contentBase64",
+        "uploadedByUid",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/userProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Unit membership and RBAC profile documents (owner or admin read only)."
+    },
+    "/userPrivate/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Split private PII storage for user emails (owner or admin read only)."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted central management admin registry."
+    },
+    "/requests/{requestId}": {
+      "schema": { "$ref": "#/entities/UnitRequest" },
+      "description": "Unit staffing, competency, and mobility requests."
+    },
+    "/requests/{requestId}/history/{eventId}": {
+      "schema": { "$ref": "#/entities/RequestHistoryEvent" },
+      "description": "Immutable status transition and activity audit log for a request."
+    },
+    "/requests/{requestId}/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/RequestAttachment" },
+      "description": "Supporting files attached to a request (max 500 KB per file)."
+    }
+  }
+}

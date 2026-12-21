@@ -1,0 +1,9 @@
+{
+  "name": "HealthPathMatch | Bütünleşik Yetenek ve Kariyer Platformu",
+  "description": "Sağlık kuruluşları için yetkinlik bazlı çalışan-pozisyon eşleştirmesi, aday ve yetenek yönetimi, kariyer gelişimi, iç mobilite ve analitik modüllerini tek platformda birleştirir.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API",
+    "UNIFIED_HEALTH_AND_PATHMATCH_MODULES"
+  ]
+}
